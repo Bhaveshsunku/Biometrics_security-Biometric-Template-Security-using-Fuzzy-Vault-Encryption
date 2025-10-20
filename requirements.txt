@@ -1,0 +1,10 @@
+flask
+werkzeug
+opencv-python
+numpy
+scikit-image
+scipy
+scikit-learn
+galois
+crcmod
+matplotlib

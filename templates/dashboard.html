@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Biometric Fuzzy Vault Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background: #f8f9fa; }
+        .container { margin-top: 30px; }
+        .tab-content { margin-top: 20px; }
+        #vaultChart { background: #fff; border-radius: 8px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1 class="mb-4 text-primary">Biometric Fuzzy Vault Dashboard</h1>
+    <ul class="nav nav-tabs" id="dashboardTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview" type="button" role="tab">Overview</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="plot-tab" data-bs-toggle="tab" data-bs-target="#plot" type="button" role="tab">Vault Plot</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="raw-tab" data-bs-toggle="tab" data-bs-target="#raw" type="button" role="tab">Raw Data</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="about-tab" data-bs-toggle="tab" data-bs-target="#about" type="button" role="tab">About</button>
+        </li>
+    </ul>
+    <div class="tab-content" id="dashboardTabsContent">
+        <!-- Overview Tab -->
+        <div class="tab-pane fade show active" id="overview" role="tabpanel">
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <h4>Vault Statistics</h4>
+                    <ul class="list-group" id="vault-stats">
+                        <li class="list-group-item">Genuine Points: <span id="genuine-count">-</span></li>
+                        <li class="list-group-item">Chaff Points: <span id="chaff-count">-</span></li>
+                        <li class="list-group-item">Total Points: <span id="total-count">-</span></li>
+                    </ul>
+                </div>
+                <div class="col-md-6">
+                    <h4>Process Biometric Data</h4>
+                    <form id="upload-form">
+                        <div class="mb-2">
+                            <label for="fingerprint" class="form-label">Fingerprint Image (.tif):</label>
+                            <input type="file" class="form-control" id="fingerprint" name="fingerprint" accept=".tif">
+                            <img id="fp-preview" style="max-width:100px;display:none;margin-top:5px;" />
+                        </div>
+                        <div class="mb-2">
+                            <label for="palmprint" class="form-label">Palmprint Image (.tif):</label>
+                            <input type="file" class="form-control" id="palmprint" name="palmprint" accept=".tif">
+                            <img id="pp-preview" style="max-width:100px;display:none;margin-top:5px;" />
+                        </div>
+                        <button type="submit" class="btn btn-primary">Upload & Process</button>
+                        <button type="button" class="btn btn-secondary ms-2" onclick="processVault()">Process Existing</button>
+                        <span id="process-status" class="ms-2"></span>
+                    </form>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-12">
+                    <h4>Download Results</h4>
+                    <button class="btn btn-success" onclick="downloadResults('json')">Download JSON</button>
+                    <button class="btn btn-info ms-2" onclick="downloadResults('csv')">Download CSV</button>
+                </div>
+            </div>
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <h4>Processing Log</h4>
+                    <ul class="list-group" id="process-log"></ul>
+                </div>
+            </div>
+        </div>
+        <!-- Plot Tab -->
+        <div class="tab-pane fade" id="plot" role="tabpanel">
+            <div style="width:100%; max-width:700px; height:400px;">
+                <canvas id="vaultChart"></canvas>
+            </div>
+        </div>
+        <!-- Raw Data Tab -->
+        <div class="tab-pane fade" id="raw" role="tabpanel">
+            <h4>Raw Results Data</h4>
+            <pre id="results">Loading...</pre>
+        </div>
+        <!-- About Tab -->
+        <div class="tab-pane fade" id="about" role="tabpanel">
+            <h4>About This Project</h4>
+            <p>This dashboard demonstrates a <b>Fuzzy Vault</b> approach for biometric template security, combining fingerprint and palmprint features. The fuzzy vault scheme protects biometric data by mixing genuine points with chaff points, making it resilient to attacks and privacy breaches.</p>
+            <ul>
+                <li><b>Student:</b> [Your Name Here]</li>
+                <li><b>Course:</b> Final Year Cyber Security</li>
+                <li><b>Features:</b> Real-time processing, secure vault construction, statistics, and visualization.</li>
+            </ul>
+            <h5>Security Note</h5>
+            <p>The fuzzy vault scheme is a cryptographic construction that hides genuine biometric features among random chaff points, making it computationally infeasible for attackers to recover the original template without the correct key.</p>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // Image preview handlers
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('fingerprint').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                document.getElementById('fp-preview').src = URL.createObjectURL(file);
+                document.getElementById('fp-preview').style.display = 'block';
+            } else {
+                document.getElementById('fp-preview').style.display = 'none';
+            }
+        });
+        document.getElementById('palmprint').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                document.getElementById('pp-preview').src = URL.createObjectURL(file);
+                document.getElementById('pp-preview').style.display = 'block';
+            } else {
+                document.getElementById('pp-preview').style.display = 'none';
+            }
+        });
+    });
+    let chart;
+    async function fetchResults() {
+        const response = await fetch('/api/results');
+        const data = await response.json();
+        document.getElementById('results').textContent = JSON.stringify(data, null, 2);
+        if (data.x && data.y) {
+            updateChart(data.x, data.y);
+            updateStats(data);
+        }
+    }
+
+    async function processVault() {
+        document.getElementById('process-status').textContent = 'Processing...';
+        const response = await fetch('/api/process', { method: 'POST' });
+        const result = await response.json();
+        if (result.status === 'success') {
+            document.getElementById('process-status').textContent = 'Processing complete!';
+            fetchResults();
+            fetchLog();
+        } else {
+            document.getElementById('process-status').textContent = 'Error: ' + result.error;
+        }
+    }
+
+    function updateChart(x, y) {
+        const ctx = document.getElementById('vaultChart').getContext('2d');
+        if (!chart) {
+            chart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: 'Vault Points',
+                        data: x.map((xi, i) => ({ x: xi, y: y[i] })),
+                        backgroundColor: 'rgba(54, 162, 235, 0.6)'
+                    }]
+                },
+                options: {
+                    scales: {
+                        x: { title: { display: true, text: 'X-axis' } },
+                        y: { title: { display: true, text: 'Y-axis' } }
+                    }
+                }
+            });
+        } else {
+            chart.data.datasets[0].data = x.map((xi, i) => ({ x: xi, y: y[i] }));
+            chart.update();
+        }
+    }
+
+    function updateStats(data) {
+        document.getElementById('genuine-count').textContent = data.vault_fp ? data.vault_fp.length : '-';
+        document.getElementById('chaff-count').textContent = data.vault_pp ? data.vault_pp.length : '-';
+        document.getElementById('total-count').textContent = (data.vault_fp && data.vault_pp) ? (data.vault_fp.length + data.vault_pp.length) : '-';
+    }
+
+    async function fetchLog() {
+        const response = await fetch('/api/log');
+        const log = await response.json();
+        const logList = document.getElementById('process-log');
+        logList.innerHTML = '';
+        log.forEach(entry => {
+            const li = document.createElement('li');
+            li.className = 'list-group-item';
+            li.textContent = `${entry.time}: ${entry.status}`;
+        logList.appendChild(li);
+        });
+    }
+
+    async function downloadResults(type) {
+        window.location = '/api/download?type=' + type;
+    }
+
+    document.getElementById('upload-form').onsubmit = async function(e) {
+        e.preventDefault();
+        const formData = new FormData();
+        formData.append('fingerprint', document.getElementById('fingerprint').files[0]);
+        formData.append('palmprint', document.getElementById('palmprint').files[0]);
+        document.getElementById('process-status').textContent = 'Uploading & Processing...';
+        const response = await fetch('/api/upload', { method: 'POST', body: formData });
+        const result = await response.json();
+        if (result.status === 'success') {
+            document.getElementById('process-status').textContent = 'Processing complete!';
+            fetchResults();
+            fetchLog();
+        } else {
+            document.getElementById('process-status').textContent = 'Error: ' + result.error;
+        }
+    };
+
+    setInterval(fetchResults, 2000);
+    setInterval(fetchLog, 5000);
+    window.onload = function() { fetchResults(); fetchLog(); };
+</script>
+</body>
+</html>

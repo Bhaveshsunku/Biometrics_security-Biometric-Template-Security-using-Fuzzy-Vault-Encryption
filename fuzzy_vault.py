@@ -77,7 +77,7 @@ def preprocessing(img):
     normalized_image = do_normalization(segmented_image)
     enhanced_image = do_enhancement(normalized_image)
     binarized_image=do_binarization(enhanced_image)
-    thinned_image = do_thinning(enhanced_image)
+    thinned_image = do_thinning(binarized_image)
 
     return img,thinned_image
 
@@ -262,17 +262,18 @@ def vault_constructor(minutiae_points,img):
     for key in minutiae_points.keys():
         X_orig.append(key[0])
         Y_orig.append(key[1])
-    if (len(X_orig)<20):
-        print("Minutiae points are not sufficient to generate a vault")
-        exit
+    # Ensure we have enough minutiae points
+    if (len(X_orig) < r):
+        raise ValueError(f"Minutiae points are not sufficient to generate a vault: found {len(X_orig)}, required {r}")
     for value in minutiae_points.values():
         Theta_orig.append(value[1])
     X_orig=np.array(X_orig[:r])
     Y_orig=np.array(Y_orig[:r])
     Theta=np.array(Theta_orig[:r])
     #Rounding
-    Theta_orig=np.round(a=Theta_orig,decimals=3)*100
-    Theta_orig=Theta_orig.astype(int)
+    Theta_orig = np.array(Theta_orig)
+    Theta_orig = np.round(Theta_orig, decimals=3) * 100
+    Theta_orig = Theta_orig.astype(int)
     (U,V)=img.shape
     img_x=[i for i in range(0,U+1)]
     img_y=[i for i in range(0,V+1)]
@@ -282,7 +283,9 @@ def vault_constructor(minutiae_points,img):
     img_theta=np.array(img_theta)
     output_x=np.setdiff1d(img_x,X_orig)
     output_y=np.setdiff1d(img_y,Y_orig)
-    output_theta=np.setdiff1d(img_theta,Y_orig)
+    # Theta values should be removed from the full theta range, use Theta_orig
+    theta_vals = np.unique(Theta_orig).astype(int)
+    output_theta = np.setdiff1d(img_theta, theta_vals)
     X_chaff= np.random.choice(output_x, size=s, replace=False)
     Y_chaff= np.random.choice(output_y, size=s, replace=False)
     Theta_chaff=np.random.choice(output_theta,size=s,replace=False)
@@ -355,19 +358,39 @@ def plot_creator(vault_fp_print,vault_pp_print):
     return x,y
 
 def main():
-    img_fp = np.array(cv2.imread("fingerprint.tif",0))
-    minutiae_points=minutiae_points_computer(img_fp)
-    Vault_fp,vault_fp_print=vault_constructor(minutiae_points,img_fp)
-    
-    img_pp = np.array(cv2.imread("palmprint.tif",0))
-    minutiae_points=minutiae_points_computer(img_pp)
-    Vault_pp,vault_pp_print=vault_constructor(minutiae_points,img_pp)
-    x,y=plot_creator(vault_fp_print,vault_pp_print)
-    plt.scatter(x,y)
-    plt.xlabel('X-axis')
-    plt.ylabel('Y-axis')
-    plt.title('2D Graph')
-    plt.show()
+
+    import sys
+    import json
+    fp_file = sys.argv[1] if len(sys.argv) >= 3 else "fingerprint.tif"
+    pp_file = sys.argv[2] if len(sys.argv) >= 3 else "palmprint.tif"
+    # Robust file existence and readability check
+    if not os.path.exists(fp_file) or not os.path.exists(pp_file):
+        error_msg = f"Missing biometric files: {fp_file if not os.path.exists(fp_file) else ''} {pp_file if not os.path.exists(pp_file) else ''}."
+        with open("results.json", "w") as f:
+            json.dump({"error": error_msg}, f)
+        print(error_msg)
+        return
+    img_fp = cv2.imread(fp_file, 0)
+    img_pp = cv2.imread(pp_file, 0)
+    if img_fp is None or img_pp is None:
+        error_msg = f"Could not read image files: {fp_file if img_fp is None else ''} {pp_file if img_pp is None else ''}."
+        with open("results.json", "w") as f:
+            json.dump({"error": error_msg}, f)
+        print(error_msg)
+        return
+    minutiae_points_fp = minutiae_points_computer(img_fp)
+    Vault_fp, vault_fp_print = vault_constructor(minutiae_points_fp, img_fp)
+    minutiae_points_pp = minutiae_points_computer(img_pp)
+    Vault_pp, vault_pp_print = vault_constructor(minutiae_points_pp, img_pp)
+    x, y = plot_creator(vault_fp_print, vault_pp_print)
+    results = {
+        "x": list(map(float, x)),
+        "y": list(map(float, y)),
+        "vault_fp": [list(map(float, pt)) for pt in vault_fp_print],
+        "vault_pp": [list(map(float, pt)) for pt in vault_pp_print]
+    }
+    with open("results.json", "w") as f:
+        json.dump(results, f)
 
 if __name__=="__main__":
     main()
